@@ -1,0 +1,17 @@
+# Binaries
+/repolm
+repolm.exe
+
+# Local State
+.llm-context/
+
+# Capsules
+project.context.md
+*.context.*.md
+
+# Go
+vendor/
+
+# OS
+.DS_Store
+Thumbs.db
