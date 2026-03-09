@@ -12,7 +12,7 @@ It also tracks a manifest so future runs only include **changed files instead of
 
 <!-- TODO: replace with gif or video -->
 
-![repoLM demo](./demo.gif)
+![repoLM demo](./repolm.gif)
 
 ---
 
@@ -47,7 +47,7 @@ Paste that file into your LLM.
 - Generates a single **markdown context capsule**
 - Delta-aware (tracks changed files)
 - Skips binaries
-- Local-first (no uploads or external services)
+- Local-first (no uploads or external services - crazy this is a 'feature' these days)
 
 ---
 
