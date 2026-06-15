@@ -7,23 +7,26 @@ import (
 )
 
 // ManifestSchemaVersion is the current version of the manifest format.
-const ManifestSchemaVersion = 1
+const ManifestSchemaVersion = 2
 
 // FileMetadata represents metadata for a single file in the manifest.
 type FileMetadata struct {
-	Path     string `json:"path"`
-	Hash     string `json:"hash"`
-	Size     int64  `json:"size"`
-	Tokens   int64  `json:"tokens"`
-	Modified string `json:"modified"`
+	Path            string `json:"path"`
+	SHA256          string `json:"sha256"`
+	Hash            string `json:"hash,omitempty"` // legacy v1 field, read-only
+	SizeBytes       int64  `json:"size_bytes"`
+	MTimeUnix       int64  `json:"mtime_unix"`
+	TokensEstimate  int64  `json:"tokens_estimate"`
+	Language        string `json:"language,omitempty"`
+	SelectionReason string `json:"selection_reason,omitempty"`
 }
 
 // Manifest represents the state of a project at export time.
 type Manifest struct {
 	SchemaVersion int            `json:"schema_version"`
 	ProjectName   string         `json:"project_name"`
-	RootPath      string         `json:"root_path"`
 	Timestamp     string         `json:"timestamp"`
+	Mode          string         `json:"mode"`
 	Files         []FileMetadata `json:"files"`
 	ToolVersion   string         `json:"tool_version"`
 }

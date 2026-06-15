@@ -1,197 +1,182 @@
 # repoLM
 
-Turn a repository into a **single LLM-ready context file**.
+`repoLM` turns a repository into a single local, deterministic, LLM-ready
+Markdown context capsule.
 
-`repoLM` scans a project, respects `.gitignore`, lets you select files in a TUI, and generates a consolidated `project.context.md` you can drop directly into an LLM.
-
-It also tracks a manifest so future runs only include **changed files instead of the entire repo**.
-
----
-
-# Demo
-
-<!-- TODO: replace with gif or video -->
+It is built for developers who want to hand an LLM the right project context
+without uploading code to a service, dragging files into a browser, or pasting a
+mess of half-related snippets.
 
 ![repoLM demo](./repolm.gif)
 
----
-
-# Quick Start
-
-Install:
+## Install
 
 ```bash
-go install github.com/drakeafk/repoLM/cmd/repolm@latest
+go install github.com/drakeafk/repolm/cmd/repolm@latest
 ```
 
-Run inside any repo:
-
-```bash
-repolm
-```
-
-Select files in the UI and generate:
-
-```
-project.context.md
-```
-
-Paste that file into your LLM.
-
----
-
-# Features
-
-- Terminal UI for selecting files
-- Respects `.gitignore`
-- Generates a single **markdown context capsule**
-- Delta-aware (tracks changed files)
-- Skips binaries
-- Local-first (no uploads or external services - crazy this is a 'feature' these days)
-
----
-
-# Installation
-
-## Option 1 — Go Install (recommended)
-
-```bash
-go install github.com/drakeafk/repoLM/cmd/repolm@latest
-```
-
-Ensure your Go bin directory is in your PATH:
-
-```bash
-export PATH=$PATH:$(go env GOPATH)/bin
-```
-
-Then run:
-
-```bash
-repolm
-```
-
----
-
-## Option 2 — Build From Source
+Or build from source:
 
 ```bash
 git clone https://github.com/drakeafk/repoLM
 cd repoLM
-
 go build -o repolm ./cmd/repolm
 ```
 
-Run:
+## Quick Start
 
-```bash
-./repolm
-```
-
----
-
-# Usage
-
-Run inside a repository:
+Generate context from the current repository:
 
 ```bash
 repolm
 ```
 
-Controls:
+Write a custom output file:
 
-```
-↑ ↓   navigate
-space toggle file selection
-enter generate context
+```bash
+repolm generate --output context.md
 ```
 
-After confirmation repoLM generates:
+Inspect what would be included without writing anything:
 
+```bash
+repolm inspect --json
 ```
-project.context.md
+
+Open the selector before writing:
+
+```bash
+repolm select
 ```
 
-This file includes:
+Create a project config:
 
-- project metadata
-- selected file contents
-- token estimates
-- file hashes for change tracking
-
----
-
-# Delta Updates
-
-repoLM stores state in:
-
+```bash
+repolm init
 ```
+
+## Commands
+
+```text
+repolm [path]              Alias for repolm generate [path]
+repolm generate [path]     Generate a Markdown context capsule
+repolm select [path]       Open the TUI selector, then generate
+repolm inspect [path]      Show the scan plan without writing
+repolm init [path]         Create .repolm.yaml
+```
+
+Core flags:
+
+```text
+-o, --output string              Output path (default project.context.md)
+    --mode auto|full|delta        Render mode (default auto)
+    --config string              Config path
+    --include glob               Include glob, repeatable
+    --exclude glob               Exclude glob, repeatable
+    --pin glob                   Keep matching files ahead of token trimming
+    --deprioritize glob          Trim matching files later
+    --max-file-bytes int         Per-file byte limit (default 1048576)
+    --max-tokens int             Estimated token budget, 0 disables
+    --interactive                Open selector before writing
+    --dry-run                    Print the plan without writing
+    --json                       Print machine-readable JSON
+    --allow-secret glob          Allow suspected secret glob, repeatable
+    --unsafe-allow-all-secrets   Include all suspected secrets
+    --safety block|warn|off      Secret handling (default block)
+```
+
+## Config
+
+`repolm init` writes:
+
+```yaml
+output: project.context.md
+mode: auto
+max_file_bytes: 1048576
+max_tokens: 0
+
+include: []
+exclude: []
+pin: []
+deprioritize: []
+
+safety:
+  secrets: block
+  allow: []
+```
+
+Precedence is:
+
+```text
+CLI flags > .repolm.yaml > built-in defaults
+```
+
+## Output
+
+`project.context.md` includes:
+
+- Repository metadata
+- A usage note for the LLM
+- Deterministic selected file tree
+- Full or delta file contents
+- Omitted-file report
+- Redacted safety audit
+- Sanitized manifest with file hashes and token estimates
+
+Local state is saved to:
+
+```text
 .llm-context/last_manifest.json
 ```
 
-This allows repoLM to detect which files changed since the last run and regenerate context without resending the entire repository.
+The state file lets `--mode auto` emit a full capsule the first time and a delta
+capsule on later runs.
 
----
+## Safety
 
-# Architecture
+repoLM is local-first and does not call external APIs.
 
-```
-             ┌───────────────────┐
-             │   repo directory   │
-             └─────────┬─────────┘
-                       │
-                       ▼
-              ┌────────────────┐
-              │ file discovery │
-              │ + .gitignore   │
-              └────────┬───────┘
-                       │
-                       ▼
-              ┌────────────────┐
-              │   filter step   │
-              │ binaries       │
-              │ ignored files  │
-              │ large files    │
-              └────────┬───────┘
-                       │
-                       ▼
-               ┌───────────────┐
-               │  TUI selector  │
-               │ (bubbletea)    │
-               └───────┬───────┘
-                       │
-                       ▼
-             ┌───────────────────┐
-             │ context generator │
-             │ markdown output   │
-             └─────────┬─────────┘
-                       │
-                       ▼
-              ┌─────────────────┐
-              │ project.context │
-              │       .md       │
-              └─────────────────┘
-                       │
-                       ▼
-               ┌──────────────┐
-               │ manifest +   │
-               │ file hashes  │
-               │ delta state  │
-               └──────────────┘
+Suspected secrets are blocked by default. Secret findings are reported by path
+and rule ID only; matched secret values are not printed. You can override a
+specific path intentionally:
+
+```bash
+repolm generate --allow-secret fixtures/example.env
 ```
 
----
+Or choose a different project policy:
 
-# VS Code Extension
+```yaml
+safety:
+  secrets: warn
+```
 
-There is also a VS Code extension for generating context directly inside the editor:
+## TUI Controls
+
+```text
+up/down or k/j    Move
+space             Toggle file
+/                 Filter
+esc               Clear filter or leave search
+a                 Select all visible
+n                 Select none visible
+i                 Invert visible
+enter             Export
+q or ctrl+c       Cancel without writing
+```
+
+## Development
+
+```bash
+gofmt -w .
+go vet ./...
+go test ./...
+go test -race ./...
+```
+
+## VS Code Extension
+
+There is also a VS Code extension for generating context directly inside the
+editor:
 
 https://github.com/DrakeAFK/repolm-vscode
-
----
-
-# Status
-
-Work in progress.
-
-Core workflow is functional but there are still a few rough edges and minor bugs while the tool stabilizes.

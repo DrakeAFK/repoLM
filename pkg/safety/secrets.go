@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -19,32 +20,40 @@ const (
 
 // DetectionResult holds information about a detected secret.
 type DetectionResult struct {
-	Path        string
-	Type        SecretType
-	Evidence    string
-	IsSuspected bool
+	Path        string     `json:"path"`
+	Type        SecretType `json:"type"`
+	RuleID      string     `json:"rule_id,omitempty"`
+	Evidence    string     `json:"evidence,omitempty"`
+	IsSuspected bool       `json:"is_suspected"`
+	Allowed     bool       `json:"allowed"`
 }
 
 // SecretDetector handles scanning for sensitive information.
 type SecretDetector struct {
 	FilenamePatterns []string
-	ContentPatterns  []*regexp.Regexp
+	ContentPatterns  []ContentPattern
+}
+
+// ContentPattern names a secret regex without leaking the matched value.
+type ContentPattern struct {
+	RuleID string
+	Regex  *regexp.Regexp
 }
 
 // NewSecretDetector creates a new SecretDetector with default patterns.
 func NewSecretDetector() *SecretDetector {
 	return &SecretDetector{
 		FilenamePatterns: []string{
-			".env", ".env.*", "*.pem", "*.key", "id_rsa*", "credentials*", "secret*", "*.p12", "*.pfx",
+			".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*.p12", "*.pfx",
 		},
-		ContentPatterns: []*regexp.Regexp{
-			regexp.MustCompile(`(?i)api[_-]?key[:=]\s*['"]?[a-z0-9]{20,}['"]?`),
-			regexp.MustCompile(`(?i)secret[_-]?key[:=]\s*['"]?[a-z0-9]{20,}['"]?`),
-			regexp.MustCompile(`(?i)passwd[:=]\s*['"]?[a-z0-9]{8,}['"]?`),
-			regexp.MustCompile(`(?i)password[:=]\s*['"]?[a-z0-9]{8,}['"]?`),
-			regexp.MustCompile(`(?m)^-----BEGIN [A-Z ]+ PRIVATE KEY-----`),
-			regexp.MustCompile(`(?i)aws[_-]?access[_-]?key[_-]?id[:=]\s*['"]?[A-Z0-9]{20}['"]?`),
-			regexp.MustCompile(`(?i)aws[_-]?secret[_-]?access[_-]?key[:=]\s*['"]?[A-Z0-9/+=]{40}['"]?`),
+		ContentPatterns: []ContentPattern{
+			{RuleID: "api-key", Regex: regexp.MustCompile(`(?i)api[_-]?key[:=]\s*['"]?[a-z0-9]{20,}['"]?`)},
+			{RuleID: "secret-key", Regex: regexp.MustCompile(`(?i)secret[_-]?key[:=]\s*['"]?[a-z0-9]{20,}['"]?`)},
+			{RuleID: "passwd", Regex: regexp.MustCompile(`(?i)passwd[:=]\s*['"]?[a-z0-9]{8,}['"]?`)},
+			{RuleID: "password", Regex: regexp.MustCompile(`(?i)password[:=]\s*['"]?[a-z0-9]{8,}['"]?`)},
+			{RuleID: "private-key", Regex: regexp.MustCompile(`(?m)^-----BEGIN [A-Z ]+ PRIVATE KEY-----`)},
+			{RuleID: "aws-access-key-id", Regex: regexp.MustCompile(`(?i)aws[_-]?access[_-]?key[_-]?id[:=]\s*['"]?[A-Z0-9]{20}['"]?`)},
+			{RuleID: "aws-secret-access-key", Regex: regexp.MustCompile(`(?i)aws[_-]?secret[_-]?access[_-]?key[:=]\s*['"]?[A-Z0-9/+=]{40}['"]?`)},
 		},
 	}
 }
@@ -56,11 +65,12 @@ func (d *SecretDetector) ScanFile(path string) (DetectionResult, error) {
 	// 1. Filename heuristics
 	for _, pattern := range d.FilenamePatterns {
 		matched, _ := filepath.Match(pattern, filename)
-		if matched || strings.Contains(strings.ToLower(filename), "secret") {
+		if matched || isSensitiveConfigFilename(filename) {
 			return DetectionResult{
 				Path:        path,
 				Type:        SecretFilename,
-				Evidence:    "Filename matches sensitive pattern: " + pattern,
+				RuleID:      "sensitive-filename",
+				Evidence:    "filename matched " + pattern,
 				IsSuspected: true,
 			}, nil
 		}
@@ -79,17 +89,38 @@ func (d *SecretDetector) ScanFile(path string) (DetectionResult, error) {
 	for scanner.Scan() && lineNum < 1000 {
 		lineNum++
 		line := scanner.Text()
-		for _, re := range d.ContentPatterns {
-			if re.MatchString(line) {
+		for _, pattern := range d.ContentPatterns {
+			if pattern.Regex.MatchString(line) {
 				return DetectionResult{
 					Path:        path,
 					Type:        SecretContent,
-					Evidence:    "Content matches regex on line " + string(rune(lineNum)),
+					RuleID:      pattern.RuleID,
+					Evidence:    "content matched on line " + strconv.Itoa(lineNum),
 					IsSuspected: true,
 				}, nil
 			}
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return DetectionResult{}, err
+	}
 
 	return DetectionResult{Path: path, Type: SecretNone, IsSuspected: false}, nil
+}
+
+func isSensitiveConfigFilename(filename string) bool {
+	lower := strings.ToLower(filename)
+	ext := filepath.Ext(lower)
+	switch ext {
+	case "", ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".conf", ".cfg":
+	default:
+		return false
+	}
+
+	name := strings.TrimSuffix(lower, ext)
+	return name == "secret" ||
+		name == "secrets" ||
+		strings.Contains(name, "secret-") ||
+		strings.Contains(name, "secret_") ||
+		strings.Contains(name, "credential")
 }

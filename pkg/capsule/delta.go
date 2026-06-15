@@ -6,9 +6,9 @@ import (
 
 // Delta represents the difference between a new scan and a previous manifest.
 type Delta struct {
-	Added    []scanner.FileInfo
-	Modified []scanner.FileInfo
-	Deleted  []FileMetadata
+	Added    []scanner.FileInfo `json:"added"`
+	Modified []scanner.FileInfo `json:"modified"`
+	Deleted  []FileMetadata     `json:"deleted"`
 }
 
 // CalculateDelta compares the current scan results with a previous manifest.
@@ -30,7 +30,7 @@ func CalculateDelta(current []scanner.FileInfo, previous *Manifest) *Delta {
 		currentMap[f.Path] = f
 
 		if prev, ok := previousMap[f.Path]; ok {
-			if f.Hash != prev.Hash {
+			if f.Hash != metadataHash(prev) {
 				delta.Modified = append(delta.Modified, f)
 			}
 		} else {
@@ -45,4 +45,11 @@ func CalculateDelta(current []scanner.FileInfo, previous *Manifest) *Delta {
 	}
 
 	return delta
+}
+
+func metadataHash(f FileMetadata) string {
+	if f.SHA256 != "" {
+		return f.SHA256
+	}
+	return f.Hash
 }

@@ -17,6 +17,7 @@ func NewPresetIgnoreRule() *PresetIgnoreRule {
 	return &PresetIgnoreRule{
 		Patterns: []string{
 			".git/",
+			".llm-context/",
 			"node_modules/",
 			".env",
 			".env.*",
@@ -29,6 +30,8 @@ func NewPresetIgnoreRule() *PresetIgnoreRule {
 			"dist/",
 			"build/",
 			"coverage/",
+			"project.context.md",
+			"*.context.*.md",
 			"*.log",
 			"*.tmp",
 			".DS_Store",
@@ -38,11 +41,12 @@ func NewPresetIgnoreRule() *PresetIgnoreRule {
 
 // IsIgnored checks if a path matches any of the preset patterns.
 func (r *PresetIgnoreRule) IsIgnored(path string, isDir bool) bool {
+	path = filepath.ToSlash(path)
 	for _, pattern := range r.Patterns {
 		// Handle directory-only patterns (ending in /)
 		if strings.HasSuffix(pattern, "/") {
 			dirPattern := strings.TrimSuffix(pattern, "/")
-			if strings.EqualFold(path, dirPattern) || strings.HasPrefix(path, dirPattern+string(filepath.Separator)) {
+			if strings.EqualFold(path, dirPattern) || strings.HasPrefix(path, dirPattern+"/") {
 				return true
 			}
 			continue
@@ -69,7 +73,12 @@ type GitIgnoreRule struct {
 
 // NewGitIgnoreRule creates a new GitIgnoreRule by parsing the given paths.
 func NewGitIgnoreRule(root string) (*GitIgnoreRule, error) {
-	gi, err := ignore.CompileIgnoreFile(filepath.Join(root, ".gitignore"))
+	return NewIgnoreFileRule(filepath.Join(root, ".gitignore"))
+}
+
+// NewIgnoreFileRule creates a GitIgnoreRule from a specific ignore file path.
+func NewIgnoreFileRule(path string) (*GitIgnoreRule, error) {
+	gi, err := ignore.CompileIgnoreFile(path)
 	if err != nil {
 		return nil, err
 	}
