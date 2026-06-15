@@ -7,7 +7,7 @@
 - Added deterministic scanning, omission reasons, token budgeting, and Git-backed candidate discovery.
 - Added default secret blocking with explicit allow-list overrides.
 - Added schema v2 manifests and full/delta rendering behavior.
-- Added focused tests and CI coverage for formatting, vet, unit tests, and race tests.
+- Added focused tests for formatting, vet, unit tests, and race tests.
 
 ## Release Checklist
 
